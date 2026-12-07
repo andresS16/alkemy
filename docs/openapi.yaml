@@ -1,0 +1,649 @@
+openapi: 3.0.3
+info:
+  title: API Feria Andina
+  version: 1.0.0
+  description: |
+    Documentación de las rutas implementadas por la API Feria Andina.
+    Las respuestas de error usan el objeto `{ error: string }`. Los cuerpos JSON
+    de las solicitudes tienen un límite global de 32 KiB. El JSON sintácticamente
+    inválido produce una respuesta 400 con el mensaje `JSON inválido`.
+servers:
+  - url: /
+    description: Servidor de la API
+tags:
+  - name: Sesión
+  - name: Catálogo
+  - name: Productos
+  - name: Pedidos
+paths:
+  /api/sesion:
+    post:
+      tags: [Sesión]
+      summary: Iniciar sesión
+      description: |
+        Busca un usuario y una cooperativa activos. El email se recorta y se
+        convierte a minúsculas antes de validarse y buscarse. La respuesta
+        establece la cookie de sesión `feria.sid`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email:
+                  type: string
+                  format: email
+                  maxLength: 254
+                password:
+                  type: string
+              additionalProperties: true
+            example:
+              email: usuario@feria.example
+              password: contraseña
+      responses:
+        '200':
+          description: Sesión iniciada.
+          headers:
+            Set-Cookie:
+              description: Cookie de sesión HTTP-only `feria.sid`.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [usuario]
+                properties:
+                  usuario:
+                    $ref: '#/components/schemas/Usuario'
+        '400':
+          description: JSON inválido, cuerpo inválido, faltan email o contraseña, o el email no es válido.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Credenciales inválidas o usuario/cooperativa inactivos.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/ErrorInterno'
+    get:
+      tags: [Sesión]
+      summary: Consultar la sesión actual
+      security:
+        - cookieSesion: []
+      responses:
+        '200':
+          description: Sesión válida.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [usuario]
+                properties:
+                  usuario:
+                    $ref: '#/components/schemas/Usuario'
+        '401':
+          description: No hay autenticación o la sesión ya no es válida.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/ErrorInterno'
+    delete:
+      tags: [Sesión]
+      summary: Cerrar sesión
+      description: Destruye la sesión actual y solicita al cliente eliminar la cookie `feria.sid`.
+      responses:
+        '204':
+          description: Sesión destruida; no hay cuerpo de respuesta.
+          headers:
+            Set-Cookie:
+              description: La cookie `feria.sid` se expira.
+              schema:
+                type: string
+        '500':
+          $ref: '#/components/responses/ErrorInterno'
+
+  /api/catalogo:
+    get:
+      tags: [Catálogo]
+      summary: Consultar el catálogo público
+      description: Devuelve productos publicados de cooperativas activas, ordenados por cooperativa y nombre del producto.
+      responses:
+        '200':
+          description: Catálogo consultado.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [productos]
+                properties:
+                  productos:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ProductoCatalogo'
+        '500':
+          $ref: '#/components/responses/ErrorInterno'
+
+  /api/productos:
+    get:
+      tags: [Productos]
+      summary: Listar productos de la cooperativa del usuario
+      security:
+        - cookieSesion: []
+      responses:
+        '200':
+          description: Productos consultados.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [productos]
+                properties:
+                  productos:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Producto'
+        '401':
+          description: Autenticación requerida o sesión inválida.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/ErrorInterno'
+    post:
+      tags: [Productos]
+      summary: Crear un producto para la cooperativa del usuario
+      security:
+        - cookieSesion: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NuevoProducto'
+      responses:
+        '201':
+          description: Producto creado.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [producto]
+                properties:
+                  producto:
+                    $ref: '#/components/schemas/Producto'
+        '400':
+          description: JSON inválido o datos del producto inválidos.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Autenticación requerida o sesión inválida.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/ErrorInterno'
+
+  /api/productos/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [Productos]
+      summary: Consultar un producto de la cooperativa del usuario
+      security:
+        - cookieSesion: []
+      responses:
+        '200':
+          description: Producto consultado.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [producto]
+                properties:
+                  producto:
+                    $ref: '#/components/schemas/Producto'
+        '401':
+          description: Autenticación requerida o sesión inválida.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: El ID no es válido o el producto no pertenece a la cooperativa del usuario.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/ErrorInterno'
+    patch:
+      tags: [Productos]
+      summary: Actualizar campos de un producto
+      description: |
+        Actualiza uno o más campos. `nombre`, `precio`, `cantidad_disponible`
+        y `activo` deben satisfacer las mismas restricciones de tipo y rango
+        que al crear el producto. `descripcion` admite texto o `null`. Debe
+        incluirse al menos un campo reconocido y válido.
+      security:
+        - cookieSesion: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ActualizacionProducto'
+      responses:
+        '200':
+          description: Producto actualizado.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [producto]
+                properties:
+                  producto:
+                    $ref: '#/components/schemas/Producto'
+        '400':
+          description: JSON inválido, cuerpo inválido, uno o más campos inválidos, o no hay cambios válidos.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Autenticación requerida o sesión inválida.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: El ID no es válido o el producto no pertenece a la cooperativa del usuario.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/ErrorInterno'
+
+  /api/pedidos:
+    post:
+      tags: [Pedidos]
+      summary: Crear un pedido
+      description: |
+        Esta ruta no requiere sesión. Todos los productos deben existir,
+        estar publicados, pertenecer a cooperativas activas y corresponder a
+        una sola cooperativa. Cada producto solo puede aparecer una vez.
+        La creación descuenta el stock dentro de una transacción.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [items]
+              properties:
+                items:
+                  type: array
+                  minItems: 1
+                  maxItems: 50
+                  items:
+                    $ref: '#/components/schemas/ItemPedidoEntrada'
+              additionalProperties: true
+            example:
+              items:
+                - producto_id: '12'
+                  cantidad: 2
+      responses:
+        '201':
+          description: Pedido creado.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [pedido]
+                properties:
+                  pedido:
+                    type: object
+                    required: [id]
+                    properties:
+                      id:
+                        $ref: '#/components/schemas/Id'
+        '400':
+          description: |
+            JSON inválido, pedido vacío, más de 50 productos, detalle o ID inválido,
+            productos repetidos, productos no disponibles o productos de
+            distintas cooperativas.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Stock insuficiente para uno o más productos.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/ErrorInterno'
+    get:
+      tags: [Pedidos]
+      summary: Listar pedidos de la cooperativa del usuario
+      security:
+        - cookieSesion: []
+      responses:
+        '200':
+          description: Pedidos consultados, ordenados del más reciente al más antiguo.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [pedidos]
+                properties:
+                  pedidos:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Pedido'
+        '401':
+          description: Autenticación requerida o sesión inválida.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/ErrorInterno'
+
+  /api/pedidos/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [Pedidos]
+      summary: Consultar un pedido de la cooperativa del usuario
+      security:
+        - cookieSesion: []
+      responses:
+        '200':
+          description: Pedido consultado.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [pedido]
+                properties:
+                  pedido:
+                    $ref: '#/components/schemas/Pedido'
+        '401':
+          description: Autenticación requerida o sesión inválida.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: El ID no es válido o el pedido no pertenece a la cooperativa del usuario.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/ErrorInterno'
+
+  /api/pedidos/{id}/preparado:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    patch:
+      tags: [Pedidos]
+      summary: Marcar un pedido como preparado
+      description: |
+        Establece el estado `preparado` para un pedido de la cooperativa del
+        usuario. La base de datos asigna `preparado_en` al cambiar desde otro
+        estado; no se requiere cuerpo de solicitud.
+      security:
+        - cookieSesion: []
+      responses:
+        '200':
+          description: Pedido actualizado.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [pedido]
+                properties:
+                  pedido:
+                    $ref: '#/components/schemas/PedidoPreparado'
+        '401':
+          description: Autenticación requerida o sesión inválida.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: El ID no es válido o el pedido no pertenece a la cooperativa del usuario.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/ErrorInterno'
+
+components:
+  securitySchemes:
+    cookieSesion:
+      type: apiKey
+      in: cookie
+      name: feria.sid
+      description: |
+        Cookie de sesión HTTP-only, SameSite=Lax y con duración de ocho horas.
+        Se marca Secure cuando el servidor ejecuta con NODE_ENV=production.
+  parameters:
+    Id:
+      name: id
+      in: path
+      required: true
+      description: Identificador positivo en decimal, sin ceros iniciales.
+      schema:
+        $ref: '#/components/schemas/Id'
+  responses:
+    ErrorInterno:
+      description: Error interno del servidor.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+      additionalProperties: true
+    Id:
+      type: string
+      pattern: '^[1-9][0-9]*$'
+      description: Identificador BIGSERIAL serializado como cadena decimal.
+    Usuario:
+      type: object
+      required: [id, cooperativaId]
+      properties:
+        id:
+          $ref: '#/components/schemas/Id'
+        cooperativaId:
+          $ref: '#/components/schemas/Id'
+    Producto:
+      type: object
+      required:
+        - id
+        - nombre
+        - descripcion
+        - precio
+        - cantidad_disponible
+        - activo
+        - creado_en
+      properties:
+        id:
+          $ref: '#/components/schemas/Id'
+        nombre:
+          type: string
+          maxLength: 150
+        descripcion:
+          type: string
+          nullable: true
+        precio:
+          type: string
+          pattern: '^[0-9]+(\.[0-9]{1,2})?$'
+          description: NUMERIC(12,2) serializado por PostgreSQL como cadena.
+        cantidad_disponible:
+          type: integer
+          minimum: 0
+        activo:
+          type: boolean
+        creado_en:
+          type: string
+          format: date-time
+    ProductoCatalogo:
+      type: object
+      required:
+        - id
+        - nombre
+        - descripcion
+        - precio
+        - cantidad_disponible
+        - cooperativa_id
+        - cooperativa_nombre
+      properties:
+        id:
+          $ref: '#/components/schemas/Id'
+        nombre:
+          type: string
+        descripcion:
+          type: string
+          nullable: true
+        precio:
+          type: string
+          pattern: '^[0-9]+(\.[0-9]{1,2})?$'
+          description: NUMERIC(12,2) serializado por PostgreSQL como cadena.
+        cantidad_disponible:
+          type: integer
+        cooperativa_id:
+          $ref: '#/components/schemas/Id'
+        cooperativa_nombre:
+          type: string
+    NuevoProducto:
+      type: object
+      required: [nombre, precio, cantidad_disponible]
+      properties:
+        nombre:
+          type: string
+          minLength: 1
+          maxLength: 150
+          description: Se recortan los espacios al inicio y al final.
+        descripcion:
+          type: string
+          nullable: true
+          description: Si se omite o es null se almacena como null.
+        precio:
+          type: number
+          minimum: 0
+          description: Debe ser un número finito.
+        cantidad_disponible:
+          type: integer
+          minimum: 0
+      additionalProperties: true
+    ActualizacionProducto:
+      type: object
+      minProperties: 1
+      properties:
+        nombre:
+          type: string
+          minLength: 1
+          maxLength: 150
+          description: Se recortan los espacios al inicio y al final.
+        descripcion:
+          type: string
+          nullable: true
+        precio:
+          type: number
+          minimum: 0
+          description: Debe ser un número finito.
+        cantidad_disponible:
+          type: integer
+          minimum: 0
+        activo:
+          type: boolean
+      additionalProperties: true
+    ItemPedidoEntrada:
+      type: object
+      required: [producto_id, cantidad]
+      properties:
+        producto_id:
+          oneOf:
+            - type: string
+              pattern: '^[1-9][0-9]*$'
+            - type: integer
+              minimum: 1
+              maximum: 9007199254740991
+          description: ID como cadena decimal o entero seguro positivo.
+        cantidad:
+          type: integer
+          minimum: 1
+      additionalProperties: true
+    Pedido:
+      type: object
+      required: [id, estado, creado_en, preparado_en, productos]
+      properties:
+        id:
+          $ref: '#/components/schemas/Id'
+        estado:
+          type: string
+          enum: [pendiente, preparado]
+        creado_en:
+          type: string
+          format: date-time
+        preparado_en:
+          type: string
+          format: date-time
+          nullable: true
+        productos:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProductoPedido'
+    ProductoPedido:
+      type: object
+      required: [producto_id, nombre, cantidad, precio_unitario]
+      properties:
+        producto_id:
+          $ref: '#/components/schemas/Id'
+        nombre:
+          type: string
+        cantidad:
+          type: integer
+        precio_unitario:
+          type: string
+          pattern: '^[0-9]+(\.[0-9]{1,2})?$'
+          description: NUMERIC(12,2) serializado por PostgreSQL como cadena.
+    PedidoPreparado:
+      type: object
+      required: [id, estado, creado_en, preparado_en]
+      properties:
+        id:
+          $ref: '#/components/schemas/Id'
+        estado:
+          type: string
+          enum: [preparado]
+        creado_en:
+          type: string
+          format: date-time
+        preparado_en:
+          type: string
+          format: date-time
