@@ -16,10 +16,10 @@ export function FormularioIngreso() {
 
   return (
     <section className="panel-ingreso" aria-labelledby="ingreso-titulo">
-      <p className="sobrelinea">Acceso de cooperativas</p>
-      <h1 id="ingreso-titulo">Ingresar a mi cooperativa</h1>
+      <p className="sobrelinea">Acceso a Feria Andina</p>
+      <h1 id="ingreso-titulo">Ingresá a tu cuenta</h1>
       <p className="texto-secundario">
-        Administrá tus publicaciones y consultá los pedidos recibidos.
+        Usá el email y la contraseña de tu cuenta de cooperativa o comprador.
       </p>
       <form className="formulario formulario-ingreso" onSubmit={enviar}>
         <label>

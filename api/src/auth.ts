@@ -10,6 +10,17 @@ import { esRegistro } from './validacion.js';
 
 const NOMBRE_COOKIE = 'feria.sid';
 const DURACION_SESION_MS = 8 * 60 * 60 * 1000;
+const CONDICION_USUARIO_AUTENTICABLE = `
+  usuario.activo = TRUE
+  AND (
+    (usuario.rol = 'comprador' AND usuario.cooperativa_id IS NULL)
+    OR (
+      usuario.rol = 'cooperativa'
+      AND cooperativa.id IS NOT NULL
+      AND cooperativa.activa = TRUE
+    )
+  )
+`;
 
 export function crearMiddlewareSesion(pool: Pool, secret: string): RequestHandler {
   if (secret.length < 32) {
@@ -46,12 +57,12 @@ export function crearMiddlewareAutenticacion(pool: Pool): RequestHandler {
 
     const result = await pool.query<UsuarioAutenticado>(
       `SELECT usuario.id::text AS id,
+              usuario.rol,
               usuario.cooperativa_id::text AS "cooperativaId"
        FROM usuario
-       JOIN cooperativa ON cooperativa.id = usuario.cooperativa_id
+       LEFT JOIN cooperativa ON cooperativa.id = usuario.cooperativa_id
        WHERE usuario.id = $1
-         AND usuario.activo = TRUE
-         AND cooperativa.activa = TRUE`,
+         AND ${CONDICION_USUARIO_AUTENTICABLE}`,
       [usuarioId],
     );
 
@@ -108,19 +119,15 @@ export function crearRouterSesion(pool: Pool): Router {
         throw new HttpError(400, 'Email inválido');
       }
 
-      const result = await pool.query<{
-        id: string;
-        cooperativaId: string;
-        passwordHash: string;
-      }>(
+      const result = await pool.query<UsuarioAutenticado & { passwordHash: string }>(
         `SELECT usuario.id::text AS id,
+                usuario.rol,
                 usuario.cooperativa_id::text AS "cooperativaId",
                 usuario.password_hash AS "passwordHash"
          FROM usuario
-         JOIN cooperativa ON cooperativa.id = usuario.cooperativa_id
+         LEFT JOIN cooperativa ON cooperativa.id = usuario.cooperativa_id
          WHERE usuario.email = $1
-           AND usuario.activo = TRUE
-           AND cooperativa.activa = TRUE`,
+           AND ${CONDICION_USUARIO_AUTENTICABLE}`,
         [email],
       );
 
@@ -144,6 +151,7 @@ export function crearRouterSesion(pool: Pool): Router {
       response.json({
         usuario: {
           id: usuario.id,
+          rol: usuario.rol,
           cooperativaId: usuario.cooperativaId,
         },
       });

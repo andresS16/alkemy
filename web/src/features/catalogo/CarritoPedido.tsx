@@ -7,17 +7,34 @@ import {
   vaciarCarrito,
 } from '../carrito/carritoSlice.js';
 
-export function CarritoPedido() {
+interface CarritoPedidoProps {
+  onSolicitarIngreso: () => void;
+}
+
+export function CarritoPedido({ onSolicitarIngreso }: CarritoPedidoProps) {
   const dispatch = useAppDispatch();
   const carrito = useAppSelector((state) => state.carrito);
+  const usuario = useAppSelector((state) => state.sesion.usuario);
   const [enviando, setEnviando] = useState(false);
   const [errorEnvio, setErrorEnvio] = useState<string | null>(null);
   const [confirmacion, setConfirmacion] = useState<string | null>(null);
+  const [requiereIngreso, setRequiereIngreso] = useState(false);
 
   async function enviarPedido() {
-    setEnviando(true);
     setErrorEnvio(null);
     setConfirmacion(null);
+    if (usuario?.rol !== 'comprador') {
+      setErrorEnvio(
+        usuario
+          ? 'Solo una cuenta de comprador puede confirmar pedidos.'
+          : 'Ingresá con una cuenta de comprador para confirmar el pedido.',
+      );
+      setRequiereIngreso(!usuario);
+      return;
+    }
+
+    setRequiereIngreso(false);
+    setEnviando(true);
     try {
       const respuesta = await api.crearPedido(
         carrito.items.map(({ producto, cantidad }) => ({
@@ -93,6 +110,14 @@ export function CarritoPedido() {
       )}
       {carrito.error && <p className="aviso aviso-error" role="alert">{carrito.error}</p>}
       {errorEnvio && <p className="aviso aviso-error" role="alert">{errorEnvio}</p>}
+      {requiereIngreso && !usuario && (
+        <button
+          className="boton boton-secundario boton-ancho"
+          onClick={onSolicitarIngreso}
+        >
+          Ingresar para confirmar
+        </button>
+      )}
       {confirmacion && <p className="aviso aviso-exito" role="status">{confirmacion}</p>}
     </aside>
   );

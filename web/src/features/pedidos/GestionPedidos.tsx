@@ -17,7 +17,7 @@ function fechaLegible(fecha: string): string {
 export function GestionPedidos() {
   const [pedidos, setPedidos] = useState<PedidoGestion[]>([]);
   const [cargando, setCargando] = useState(true);
-  const [preparandoId, setPreparandoId] = useState<string | null>(null);
+  const [actualizandoId, setActualizandoId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const cargarPedidos = useCallback(async () => {
@@ -37,11 +37,14 @@ export function GestionPedidos() {
     void cargarPedidos();
   }, [cargarPedidos]);
 
-  async function marcarPreparado(pedido: PedidoGestion) {
-    setPreparandoId(pedido.id);
+  async function actualizarEstado(pedido: PedidoGestion) {
+    setActualizandoId(pedido.id);
     setError(null);
     try {
-      const respuesta = await api.marcarPedidoPreparado(pedido.id);
+      const respuesta =
+        pedido.estado === 'pendiente'
+          ? await api.marcarPedidoPreparado(pedido.id)
+          : await api.marcarPedidoEntregado(pedido.id);
       setPedidos((actuales) =>
         actuales.map((actual) =>
           actual.id === pedido.id
@@ -56,7 +59,7 @@ export function GestionPedidos() {
     } catch (motivo: unknown) {
       setError(mensajeError(motivo));
     } finally {
-      setPreparandoId(null);
+      setActualizandoId(null);
     }
   }
 
@@ -85,8 +88,12 @@ export function GestionPedidos() {
                   <p className="sobrelinea">Pedido {pedido.id}</p>
                   <h3>{fechaLegible(pedido.creado_en)}</h3>
                 </div>
-                <span className={pedido.estado === 'preparado' ? 'etiqueta-estado activo' : 'etiqueta-estado'}>
-                  {pedido.estado === 'preparado' ? 'Preparado' : 'Pendiente'}
+                <span className={pedido.estado === 'pendiente' ? 'etiqueta-estado' : 'etiqueta-estado activo'}>
+                  {pedido.estado === 'pendiente'
+                    ? 'Pendiente'
+                    : pedido.estado === 'preparado'
+                      ? 'Preparado'
+                      : 'Entregado'}
                 </span>
               </div>
               <ul className="productos-pedido">
@@ -99,13 +106,17 @@ export function GestionPedidos() {
                   </li>
                 ))}
               </ul>
-              {pedido.estado === 'pendiente' && (
+              {pedido.estado !== 'entregado' && (
                 <button
                   className="boton boton-primario"
-                  onClick={() => void marcarPreparado(pedido)}
-                  disabled={preparandoId === pedido.id}
+                  onClick={() => void actualizarEstado(pedido)}
+                  disabled={actualizandoId === pedido.id}
                 >
-                  {preparandoId === pedido.id ? 'Actualizando...' : 'Marcar preparado'}
+                  {actualizandoId === pedido.id
+                    ? 'Actualizando...'
+                    : pedido.estado === 'pendiente'
+                      ? 'Marcar preparado'
+                      : 'Marcar entregado'}
                 </button>
               )}
               {pedido.preparado_en && (

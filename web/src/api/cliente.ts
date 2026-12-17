@@ -6,6 +6,7 @@ import type {
   ProductoEntrada,
   ProductoGestion,
   Usuario,
+  Ventas,
 } from './tipos.js';
 
 export class ErrorApi extends Error {
@@ -87,11 +88,18 @@ export const api = {
     }),
   obtenerPedidos: () =>
     solicitar<{ pedidos: PedidoGestion[] }>('/pedidos'),
+  obtenerVentas: () =>
+    solicitar<Ventas>('/ventas'),
   crearPedido: (items: Array<{ producto_id: string; cantidad: number }>) =>
     solicitar<{ pedido: { id: string } }>('/pedidos', json({ items })),
   marcarPedidoPreparado: (id: string) =>
     solicitar<{ pedido: PedidoActualizado }>(
       `/pedidos/${encodeURIComponent(id)}/preparado`,
+      { method: 'PATCH' },
+    ),
+  marcarPedidoEntregado: (id: string) =>
+    solicitar<{ pedido: PedidoActualizado }>(
+      `/pedidos/${encodeURIComponent(id)}/entregado`,
       { method: 'PATCH' },
     ),
 };

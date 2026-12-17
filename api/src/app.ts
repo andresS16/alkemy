@@ -5,6 +5,7 @@ import { crearRouterSesion, crearMiddlewareSesion } from './auth.js';
 import { HttpError } from './errors.js';
 import { crearRouterPedidos } from './pedidos.js';
 import { crearRouterProductos } from './productos.js';
+import { crearRouterVentas } from './ventas.js';
 
 export function crearApp(pool: Pool, sessionSecret: string) {
   const app = express();
@@ -16,6 +17,7 @@ export function crearApp(pool: Pool, sessionSecret: string) {
   app.use('/api/catalogo', crearRouterCatalogo(pool));
   app.use('/api/productos', crearRouterProductos(pool));
   app.use('/api/pedidos', crearRouterPedidos(pool));
+  app.use('/api/ventas', crearRouterVentas(pool));
 
   const manejarErrores: ErrorRequestHandler = (error: unknown, _request, response, next) => {
     if (response.headersSent) {

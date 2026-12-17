@@ -223,6 +223,22 @@ describe('PostgreSQL: restricciones y triggers del esquema', () => {
     expect(preparado.rows[0].preparado_en).not.toBeNull();
 
     await base.pool.query(
+      "UPDATE pedido SET estado = 'entregado' WHERE id = $1",
+      [pedidoId],
+    );
+    const entregado = await base.pool.query<{
+      estado: string;
+      preparado_en: Date | null;
+    }>(
+      'SELECT estado, preparado_en FROM pedido WHERE id = $1',
+      [pedidoId],
+    );
+    expect(entregado.rows[0].estado).toBe('entregado');
+    expect(entregado.rows[0].preparado_en?.toISOString()).toBe(
+      preparado.rows[0].preparado_en?.toISOString(),
+    );
+
+    await base.pool.query(
       "UPDATE pedido SET estado = 'pendiente' WHERE id = $1",
       [pedidoId],
     );

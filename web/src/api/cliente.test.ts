@@ -16,11 +16,16 @@ describe('cliente de API', () => {
 
   it('inicia sesión por la ruta existente y conserva la cookie de sesión', async () => {
     const fetchSimulado = vi.fn().mockResolvedValue(
-      respuesta({ usuario: { id: '1', cooperativaId: '4' } }),
+      respuesta({
+        usuario: { id: '1', rol: 'cooperativa', cooperativaId: '4' },
+      }),
     );
     vi.stubGlobal('fetch', fetchSimulado);
 
-    await api.iniciarSesion({ email: 'equipo@feria.test', password: 'clave' });
+    const resultado = await api.iniciarSesion({
+      email: 'equipo@feria.test',
+      password: 'clave',
+    });
 
     expect(fetchSimulado).toHaveBeenCalledWith(
       '/api/sesion',
@@ -30,6 +35,11 @@ describe('cliente de API', () => {
         body: JSON.stringify({ email: 'equipo@feria.test', password: 'clave' }),
       }),
     );
+    expect(resultado.usuario).toEqual({
+      id: '1',
+      rol: 'cooperativa',
+      cooperativaId: '4',
+    });
   });
 
   it('envía los productos del pedido sin aceptar una cooperativa del cliente', async () => {
@@ -50,6 +60,20 @@ describe('cliente de API', () => {
     );
   });
 
+  it('consulta el resumen de ventas de la cooperativa autenticada', async () => {
+    const fetchSimulado = vi.fn().mockResolvedValue(
+      respuesta({ ventas_por_producto: [], ventas_por_mes: [] }),
+    );
+    vi.stubGlobal('fetch', fetchSimulado);
+
+    await api.obtenerVentas();
+
+    expect(fetchSimulado).toHaveBeenCalledWith(
+      '/api/ventas',
+      expect.objectContaining({ credentials: 'include' }),
+    );
+  });
+
   it('usa PATCH en las rutas implementadas para productos y pedidos', async () => {
     const fetchSimulado = vi.fn()
       .mockResolvedValueOnce(respuesta({ producto: { id: '13' } }))
@@ -62,11 +86,22 @@ describe('cliente de API', () => {
             preparado_en: '2025-03-01T11:00:00.000Z',
           },
         }),
+      )
+      .mockResolvedValueOnce(
+        respuesta({
+          pedido: {
+            id: '91',
+            estado: 'entregado',
+            creado_en: '2025-03-01T10:00:00.000Z',
+            preparado_en: '2025-03-01T11:00:00.000Z',
+          },
+        }),
       );
     vi.stubGlobal('fetch', fetchSimulado);
 
     await api.actualizarProducto('13', { activo: false });
     await api.marcarPedidoPreparado('91');
+    await api.marcarPedidoEntregado('91');
 
     expect(fetchSimulado.mock.calls[0][0]).toBe('/api/productos/13');
     expect(fetchSimulado.mock.calls[0][1]).toEqual(
@@ -78,6 +113,10 @@ describe('cliente de API', () => {
     );
     expect(fetchSimulado.mock.calls[1][0]).toBe('/api/pedidos/91/preparado');
     expect(fetchSimulado.mock.calls[1][1]).toEqual(
+      expect.objectContaining({ method: 'PATCH', credentials: 'include' }),
+    );
+    expect(fetchSimulado.mock.calls[2][0]).toBe('/api/pedidos/91/entregado');
+    expect(fetchSimulado.mock.calls[2][1]).toEqual(
       expect.objectContaining({ method: 'PATCH', credentials: 'include' }),
     );
   });

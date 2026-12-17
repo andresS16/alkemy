@@ -1,4 +1,5 @@
-CREATE TYPE pedido_estado AS ENUM ('pendiente', 'preparado');
+CREATE TYPE pedido_estado AS ENUM ('pendiente', 'preparado', 'entregado');
+CREATE TYPE usuario_rol AS ENUM ('cooperativa', 'comprador');
 
 CREATE TABLE cooperativa (
     id BIGSERIAL PRIMARY KEY,
@@ -9,12 +10,17 @@ CREATE TABLE cooperativa (
 
 CREATE TABLE usuario (
     id BIGSERIAL PRIMARY KEY,
-    cooperativa_id BIGINT NOT NULL REFERENCES cooperativa(id),
+    rol usuario_rol NOT NULL DEFAULT 'cooperativa',
+    cooperativa_id BIGINT REFERENCES cooperativa(id),
     email VARCHAR(254) NOT NULL UNIQUE,
     password_hash TEXT NOT NULL,
     activo BOOLEAN NOT NULL DEFAULT TRUE,
     creado_en TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    CHECK (email = LOWER(email))
+    CHECK (email = LOWER(email)),
+    CONSTRAINT usuario_rol_cooperativa_check CHECK (
+        (rol = 'cooperativa' AND cooperativa_id IS NOT NULL)
+        OR (rol = 'comprador' AND cooperativa_id IS NULL)
+    )
 );
 
 CREATE TABLE producto (
@@ -36,7 +42,7 @@ CREATE TABLE pedido (
     preparado_en TIMESTAMPTZ,
     CHECK (
         (estado = 'pendiente' AND preparado_en IS NULL)
-        OR (estado = 'preparado' AND preparado_en IS NOT NULL)
+        OR (estado IN ('preparado', 'entregado') AND preparado_en IS NOT NULL)
     )
 );
 

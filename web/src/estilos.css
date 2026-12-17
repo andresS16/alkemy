@@ -500,6 +500,10 @@ textarea:focus-visible {
   gap: 0.8rem;
 }
 
+.ventas-paneles {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
 .fila-gestion {
   display: flex;
   align-items: center;
@@ -614,6 +618,10 @@ textarea:focus-visible {
   }
 
   .gestion-productos {
+    grid-template-columns: 1fr;
+  }
+
+  .ventas-paneles {
     grid-template-columns: 1fr;
   }
 }

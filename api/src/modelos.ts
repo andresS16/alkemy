@@ -1,4 +1,5 @@
 export interface UsuarioAutenticado {
   id: string;
-  cooperativaId: string;
+  rol: 'cooperativa' | 'comprador';
+  cooperativaId: string | null;
 }

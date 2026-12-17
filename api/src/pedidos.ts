@@ -1,5 +1,6 @@
-import { Router } from 'express';
+import { Router, type Request } from 'express';
 import type { Pool, PoolClient } from 'pg';
+import { obtenerCooperativaAutenticadaId } from './acceso.js';
 import { crearMiddlewareAutenticacion, obtenerUsuarioAutenticado } from './auth.js';
 import { asyncRoute } from './async-route.js';
 import { HttpError } from './errors.js';
@@ -20,7 +21,7 @@ interface ProductoPedidoRow {
 
 interface PedidoRow {
   pedido_id: string;
-  estado: 'pendiente' | 'preparado';
+  estado: 'pendiente' | 'preparado' | 'entregado';
   creado_en: Date;
   preparado_en: Date | null;
   producto_id: string | null;
@@ -71,7 +72,7 @@ function agruparPedidos(rows: PedidoRow[]) {
     string,
     {
       id: string;
-      estado: 'pendiente' | 'preparado';
+      estado: 'pendiente' | 'preparado' | 'entregado';
       creado_en: Date;
       preparado_en: Date | null;
       productos: Array<{
@@ -128,12 +129,21 @@ const CONSULTA_PEDIDOS = `
   LEFT JOIN producto ON producto.id = detalle_pedido.producto_id
 `;
 
+function requerirComprador(request: Request): void {
+  const usuario = obtenerUsuarioAutenticado(request);
+  if (usuario.rol !== 'comprador' || usuario.cooperativaId !== null) {
+    throw new HttpError(403, 'Permisos insuficientes');
+  }
+}
+
 export function crearRouterPedidos(pool: Pool): Router {
   const router = Router();
 
   router.post(
     '/',
+    crearMiddlewareAutenticacion(pool),
     asyncRoute(async (request, response) => {
+      requerirComprador(request);
       const items = validarItems(request.body as unknown);
       const client = await pool.connect();
       let transaccionIniciada = false;
@@ -227,12 +237,12 @@ export function crearRouterPedidos(pool: Pool): Router {
   router.get(
     '/',
     asyncRoute(async (request, response) => {
-      const usuario = obtenerUsuarioAutenticado(request);
+      const cooperativaId = obtenerCooperativaAutenticadaId(request);
       const result = await pool.query<PedidoRow>(
         `${CONSULTA_PEDIDOS}
          WHERE pedido.cooperativa_id = $1
          ORDER BY pedido.creado_en DESC, pedido.id, detalle_pedido.producto_id`,
-        [usuario.cooperativaId],
+        [cooperativaId],
       );
 
       response.json({ pedidos: agruparPedidos(result.rows) });
@@ -242,7 +252,7 @@ export function crearRouterPedidos(pool: Pool): Router {
   router.get(
     '/:id',
     asyncRoute(async (request, response) => {
-      const usuario = obtenerUsuarioAutenticado(request);
+      const cooperativaId = obtenerCooperativaAutenticadaId(request);
       const id = parsearId(request.params.id);
       if (!id) {
         throw new HttpError(404, 'Pedido no encontrado');
@@ -253,7 +263,7 @@ export function crearRouterPedidos(pool: Pool): Router {
          WHERE pedido.id = $1
            AND pedido.cooperativa_id = $2
          ORDER BY detalle_pedido.producto_id`,
-        [id, usuario.cooperativaId],
+        [id, cooperativaId],
       );
 
       if (result.rows.length === 0) {
@@ -267,7 +277,7 @@ export function crearRouterPedidos(pool: Pool): Router {
   router.patch(
     '/:id/preparado',
     asyncRoute(async (request, response) => {
-      const usuario = obtenerUsuarioAutenticado(request);
+      const cooperativaId = obtenerCooperativaAutenticadaId(request);
       const id = parsearId(request.params.id);
       if (!id) {
         throw new HttpError(404, 'Pedido no encontrado');
@@ -278,8 +288,36 @@ export function crearRouterPedidos(pool: Pool): Router {
          SET estado = 'preparado'
          WHERE id = $1
            AND cooperativa_id = $2
+           AND estado <> 'entregado'
          RETURNING id::text AS id, estado, creado_en, preparado_en`,
-        [id, usuario.cooperativaId],
+        [id, cooperativaId],
+      );
+
+      if (!result.rows[0]) {
+        throw new HttpError(404, 'Pedido no encontrado');
+      }
+
+      response.json({ pedido: result.rows[0] });
+    }),
+  );
+
+  router.patch(
+    '/:id/entregado',
+    asyncRoute(async (request, response) => {
+      const cooperativaId = obtenerCooperativaAutenticadaId(request);
+      const id = parsearId(request.params.id);
+      if (!id) {
+        throw new HttpError(404, 'Pedido no encontrado');
+      }
+
+      const result = await pool.query(
+        `UPDATE pedido
+         SET estado = 'entregado'
+         WHERE id = $1
+           AND cooperativa_id = $2
+           AND estado = 'preparado'
+         RETURNING id::text AS id, estado, creado_en, preparado_en`,
+        [id, cooperativaId],
       );
 
       if (!result.rows[0]) {

@@ -1,6 +1,9 @@
+export type RolUsuario = 'cooperativa' | 'comprador';
+
 export interface Usuario {
   id: string;
-  cooperativaId: string;
+  rol: RolUsuario;
+  cooperativaId: string | null;
 }
 
 export interface ProductoCatalogo {
@@ -43,7 +46,7 @@ export interface ProductoEnPedido {
 
 export interface PedidoGestion {
   id: string;
-  estado: 'pendiente' | 'preparado';
+  estado: 'pendiente' | 'preparado' | 'entregado';
   creado_en: string;
   preparado_en: string | null;
   productos: ProductoEnPedido[];
@@ -51,7 +54,19 @@ export interface PedidoGestion {
 
 export interface PedidoActualizado {
   id: string;
-  estado: 'pendiente' | 'preparado';
+  estado: 'pendiente' | 'preparado' | 'entregado';
   creado_en: string;
   preparado_en: string | null;
+}
+
+export interface Ventas {
+  ventas_por_producto: Array<{
+    producto_id: string;
+    nombre: string;
+    cantidad_vendida: string;
+  }>;
+  ventas_por_mes: Array<{
+    mes: string;
+    total_ventas: string;
+  }>;
 }

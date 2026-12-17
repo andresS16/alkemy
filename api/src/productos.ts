@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import type { Pool } from 'pg';
-import { crearMiddlewareAutenticacion, obtenerUsuarioAutenticado } from './auth.js';
+import { obtenerCooperativaAutenticadaId } from './acceso.js';
+import { crearMiddlewareAutenticacion } from './auth.js';
 import { asyncRoute } from './async-route.js';
 import { HttpError } from './errors.js';
 import { esRegistro, parsearId } from './validacion.js';
@@ -53,14 +54,14 @@ export function crearRouterProductos(pool: Pool): Router {
   router.get(
     '/',
     asyncRoute(async (request, response) => {
-      const usuario = obtenerUsuarioAutenticado(request);
+      const cooperativaId = obtenerCooperativaAutenticadaId(request);
       const result = await pool.query(
         `SELECT id::text AS id, nombre, descripcion, precio,
                 cantidad_disponible, activo, creado_en
          FROM producto
          WHERE cooperativa_id = $1
          ORDER BY creado_en DESC, id`,
-        [usuario.cooperativaId],
+        [cooperativaId],
       );
 
       response.json({ productos: result.rows });
@@ -70,7 +71,7 @@ export function crearRouterProductos(pool: Pool): Router {
   router.post(
     '/',
     asyncRoute(async (request, response) => {
-      const usuario = obtenerUsuarioAutenticado(request);
+      const cooperativaId = obtenerCooperativaAutenticadaId(request);
       const producto = validarProducto(request.body as unknown);
       const result = await pool.query(
         `INSERT INTO producto
@@ -79,7 +80,7 @@ export function crearRouterProductos(pool: Pool): Router {
          RETURNING id::text AS id, nombre, descripcion, precio,
                    cantidad_disponible, activo, creado_en`,
         [
-          usuario.cooperativaId,
+          cooperativaId,
           producto.nombre,
           producto.descripcion,
           producto.precio,
@@ -94,7 +95,7 @@ export function crearRouterProductos(pool: Pool): Router {
   router.get(
     '/:id',
     asyncRoute(async (request, response) => {
-      const usuario = obtenerUsuarioAutenticado(request);
+      const cooperativaId = obtenerCooperativaAutenticadaId(request);
       const id = parsearId(request.params.id);
       if (!id) {
         throw new HttpError(404, 'Producto no encontrado');
@@ -105,7 +106,7 @@ export function crearRouterProductos(pool: Pool): Router {
                 cantidad_disponible, activo, creado_en
          FROM producto
          WHERE id = $1 AND cooperativa_id = $2`,
-        [id, usuario.cooperativaId],
+        [id, cooperativaId],
       );
 
       if (!result.rows[0]) {
@@ -119,7 +120,7 @@ export function crearRouterProductos(pool: Pool): Router {
   router.patch(
     '/:id',
     asyncRoute(async (request, response) => {
-      const usuario = obtenerUsuarioAutenticado(request);
+      const cooperativaId = obtenerCooperativaAutenticadaId(request);
       const id = parsearId(request.params.id);
       const body: unknown = request.body;
       if (!id) {
@@ -181,7 +182,7 @@ export function crearRouterProductos(pool: Pool): Router {
         valores.push(valor);
         return `${columna} = $${index + 1}`;
       });
-      valores.push(id, usuario.cooperativaId);
+      valores.push(id, cooperativaId);
 
       const result = await pool.query(
         `UPDATE producto

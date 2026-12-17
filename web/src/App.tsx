@@ -5,16 +5,19 @@ import { Catalogo } from './features/catalogo/Catalogo.js';
 import { CarritoPedido } from './features/catalogo/CarritoPedido.js';
 import { GestionPedidos } from './features/pedidos/GestionPedidos.js';
 import { GestionProductos } from './features/productos/GestionProductos.js';
+import { GestionVentas } from './features/ventas/GestionVentas.js';
 import { FormularioIngreso } from './features/sesion/FormularioIngreso.js';
 
 type Pagina = 'catalogo' | 'cooperativa';
-type SeccionGestion = 'productos' | 'pedidos';
+type SeccionGestion = 'productos' | 'pedidos' | 'ventas';
 
 export function App() {
   const dispatch = useAppDispatch();
   const sesion = useAppSelector((state) => state.sesion);
   const [pagina, setPagina] = useState<Pagina>('catalogo');
   const [seccion, setSeccion] = useState<SeccionGestion>('productos');
+  const esCooperativa = sesion.usuario?.rol === 'cooperativa';
+  const esComprador = sesion.usuario?.rol === 'comprador';
 
   useEffect(() => {
     void dispatch(cargarSesion());
@@ -53,12 +56,14 @@ export function App() {
             >
               Catálogo
             </button>
-            <button
-              className={pagina === 'cooperativa' ? 'enlace-activo' : ''}
-              onClick={() => setPagina('cooperativa')}
-            >
-              {sesion.usuario ? 'Mi cooperativa' : 'Ingresar'}
-            </button>
+            {!esComprador && (
+              <button
+                className={pagina === 'cooperativa' ? 'enlace-activo' : ''}
+                onClick={() => setPagina('cooperativa')}
+              >
+                {esCooperativa ? 'Mi cooperativa' : 'Ingresar'}
+              </button>
+            )}
             {sesion.usuario && (
               <button
                 className="boton-sesion"
@@ -79,12 +84,12 @@ export function App() {
         {sesion.error && (
           <p className="aviso aviso-error" role="alert">{sesion.error}</p>
         )}
-        {pagina === 'catalogo' ? (
+        {pagina === 'catalogo' || esComprador ? (
           <div className="zona-publica">
             <Catalogo />
-            <CarritoPedido />
+            <CarritoPedido onSolicitarIngreso={() => setPagina('cooperativa')} />
           </div>
-        ) : sesion.usuario ? (
+        ) : esCooperativa ? (
           <section aria-labelledby="gestion-titulo">
             <div className="titulo-seccion">
               <div>
@@ -92,7 +97,7 @@ export function App() {
                 <h1 id="gestion-titulo">Mi cooperativa</h1>
               </div>
               <p className="texto-secundario">
-                Administrá tus productos y los pedidos recibidos.
+                Administrá tus productos, pedidos y ventas.
               </p>
             </div>
             <div className="pestanas" role="tablist" aria-label="Gestión">
@@ -112,8 +117,22 @@ export function App() {
               >
                 Pedidos
               </button>
+              <button
+                role="tab"
+                aria-selected={seccion === 'ventas'}
+                className={seccion === 'ventas' ? 'pestana-activa' : ''}
+                onClick={() => setSeccion('ventas')}
+              >
+                Ventas
+              </button>
             </div>
-            {seccion === 'productos' ? <GestionProductos /> : <GestionPedidos />}
+            {seccion === 'productos' ? (
+              <GestionProductos />
+            ) : seccion === 'pedidos' ? (
+              <GestionPedidos />
+            ) : (
+              <GestionVentas />
+            )}
           </section>
         ) : (
           <FormularioIngreso />
